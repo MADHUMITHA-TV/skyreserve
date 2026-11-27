@@ -28,6 +28,8 @@ import paymentRoutes from "../modules/payment/payment.routes.js";
 import agentRoutes from "../modules/agent/agent.routes.js";
 import policyRoutes from "../modules/policy/policy.routes.js";
 import summaryRoutes from "../modules/summary/summary.routes.js";
+import agentStatsRoutes from "../modules/agent/agent.stats.routes.js";
+
 const router = Router();
 
 
@@ -76,4 +78,5 @@ router.use(
 router.use("/agent", agentRoutes);
 router.use("/support", policyRoutes);
 router.use("/bookings-summary", summaryRoutes);
+router.use("/admin/agent", agentStatsRoutes);
 export default router;
