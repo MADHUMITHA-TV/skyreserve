@@ -13,11 +13,22 @@ export const connectMongo = async () => {
   try {
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
     logger.info("MongoDB connected");
-    return true;
   } catch (err) {
     logger.error(`MongoDB connection failed: ${err.message}`);
     return false;
   }
+
+  try {
+    // Make sure the TTL and statistics indexes exist (safe to repeat).
+    const { default: AgentAuditLog } = await import(
+      "../modules/agent/agentAuditLog.model.js"
+    );
+    await AgentAuditLog.init();
+  } catch (err) {
+    logger.error(`MongoDB index setup failed: ${err.message}`);
+  }
+
+  return true;
 };
 
 export const disconnectMongo = async () => {
