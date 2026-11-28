@@ -5,7 +5,7 @@ let server;
 
 // Starts a real, throwaway MongoDB 7 (needed for $percentile) and connects to it.
 export async function startMemoryMongo() {
-  server = await MongoMemoryServer.create({ binary: { version: "7.0.14" } });
+  server = await MongoMemoryServer.create({ binary: { version: "8.2.6" } });
   await mongoose.connect(server.getUri("skyreserve_test"));
 }
 
