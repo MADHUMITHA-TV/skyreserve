@@ -16,6 +16,24 @@ import { forceUnlockSeat } from "../../utils/redisLock.js";
 /**
  * Create Payment
  */
+// If two requests with the same Idempotency-Key race, the database unique
+// constraint rejects the loser. Treat that as "already created" and return
+// the winner's payment instead of a 500.
+const createPaymentOnce = async (data) => {
+  try {
+    return await createPayment(data);
+  } catch (error) {
+    if (error.code === "P2002") {
+      const existing = await prisma.payment.findUnique({
+        where: { idempotencyKey: data.idempotencyKey }
+      });
+      if (existing) return existing;
+      throw new ApiError(409, "Payment already exists for this booking");
+    }
+    throw error;
+  }
+};
+
 export const createNewPayment = async (
   bookingId,
   paymentMethod,
@@ -85,7 +103,7 @@ if(existingIdempotentPayment){
   }
 
  const payment =
-    await createPayment({
+    await createPaymentOnce({
 
       bookingId,
 
