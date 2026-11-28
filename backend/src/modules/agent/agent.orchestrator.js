@@ -64,7 +64,9 @@ async function buildConfirmationPrompt(toolName, args, ctx) {
 }
 
 async function logToolCall(record) {
-  await recordToolCall(record);
+  // Fire-and-forget: audit logging must never slow down or break the agent.
+  // recordToolCall catches its own errors, so this can't cause an unhandled rejection.
+  void recordToolCall(record);
 }
 
 /** Runs one executed tool call end-to-end: call executor, time it, log it,
