@@ -16,3 +16,10 @@ if (!dbName.endsWith("_test")) {
     `Refusing to run tests: DATABASE_URL points at "${dbName}", not a *_test database.`
   );
 }
+
+// Dev .env is also read later by src/config/env.js, but dotenv never overwrites
+// variables that are already set. Pin the risky ones here so tests can never
+// reach Atlas or the real Gemini API.
+process.env.AUDIT_STORAGE = "mysql";
+process.env.MONGODB_URI = "";
+process.env.GEMINI_API_KEY = "test-key-not-real";
