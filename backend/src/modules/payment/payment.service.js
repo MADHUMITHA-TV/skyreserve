@@ -169,6 +169,17 @@ export const processPayment = async (
     await prisma.$transaction(
       async (tx) => {
 
+        // Claim the payment atomically: only one concurrent request can move it
+        // to SUCCESS. The others find 0 rows changed and are rejected.
+        const claimed = await tx.payment.updateMany({
+          where: { id: paymentId, status: { notIn: ["SUCCESS", "REFUNDED"] } },
+          data: { status: "SUCCESS", transactionId, paidAt: new Date() }
+        });
+
+        if (claimed.count === 0) {
+          throw new ApiError(400, "Payment already completed");
+        }
+
         // Update payment
         const updatedPayment =
           await updatePayment(
