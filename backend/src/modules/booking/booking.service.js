@@ -139,6 +139,11 @@ if (seat.status === "BOOKED") {
 
     return await getBookingById(booking.id);
   } catch (error) {
+    // Expected business errors (e.g. seat already taken) keep their own status code.
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
     console.error(
       "Booking transaction failed:",
       error.message

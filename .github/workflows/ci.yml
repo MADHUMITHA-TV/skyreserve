@@ -4,13 +4,19 @@ on:
   push:
     branches:
       - main
+      - "feature/**"
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       mysql:
@@ -57,7 +63,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: backend
-        run: npm install
+        run: npm ci
 
       - name: Generate Prisma Client
         working-directory: backend
@@ -67,10 +73,23 @@ jobs:
         working-directory: backend
         run: npx prisma migrate deploy
 
-      - name: Seed test database
-        working-directory: backend
-        run: node prisma/test-seed.js
-
-      - name: Run Tests
+      - name: Run tests with coverage (fails if below the coverage floor)
         working-directory: backend
         run: npm test
+
+      - name: Coverage summary
+        if: always()
+        working-directory: backend
+        run: |
+          if [ -f coverage/coverage-summary.json ]; then
+            echo "### Backend test coverage" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.total | to_entries[] | "- \(.key): \(.value.pct)%"' coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage
+          if-no-files-found: ignore

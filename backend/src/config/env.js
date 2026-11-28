@@ -28,7 +28,14 @@ const env = {
   redisUrl: process.env.REDIS_URL || "redis://127.0.0.1:6379",
 
   seatLockTtl: Number(process.env.SEAT_LOCK_TTL) || 300,
+    mongo: {
+    uri: process.env.MONGODB_URI,
+    auditTtlDays: Number(process.env.AUDIT_TTL_DAYS) || 30
+  },
 
+  // "mysql" = old Prisma path (default, current behaviour)
+  // "mongo" = new MongoDB path. Flip this to roll back instantly.
+  auditStorage: process.env.AUDIT_STORAGE || "mysql",
   agent: {
     geminiApiKey: process.env.GEMINI_API_KEY,
     modelName: process.env.AGENT_MODEL_NAME || "gemini-2.5-flash",

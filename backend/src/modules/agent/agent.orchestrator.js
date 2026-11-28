@@ -23,6 +23,7 @@ import { executeTool } from "./agent.executor.js";
 import { SENSITIVE_TOOLS } from "./agent.tools.js";
 import { fetchPaymentById } from "../payment/payment.service.js";
 import { fetchBookingById } from "../booking/booking.service.js";
+import { recordToolCall } from "./audit/auditLogger.js";
 
 const DECLINE_MESSAGES = ["cancel", "no", "stop", "don't", "dont", "nevermind", "never mind"];
 
@@ -62,10 +63,10 @@ async function buildConfirmationPrompt(toolName, args, ctx) {
   return { ok: true, message: "Please confirm you'd like to proceed." };
 }
 
-async function logToolCall({ conversationId, userId, toolName, input, output, status, errorMessage, durationMs }) {
-  await prisma.agentToolCall.create({
-    data: { conversationId, userId, toolName, input, output: output ?? undefined, status, errorMessage, durationMs }
-  });
+async function logToolCall(record) {
+  // Fire-and-forget: audit logging must never slow down or break the agent.
+  // recordToolCall catches its own errors, so this can't cause an unhandled rejection.
+  void recordToolCall(record);
 }
 
 /** Runs one executed tool call end-to-end: call executor, time it, log it,
