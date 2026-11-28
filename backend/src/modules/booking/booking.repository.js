@@ -1,4 +1,5 @@
 import prisma from "../../../prisma/client.js";
+import ApiError from "../../utils/ApiError.js";
 
 export const findFlightById = async (flightId) => {
   return prisma.flight.findUnique({
@@ -86,15 +87,18 @@ export const updateSeatBooking = async (
   bookingId,
   tx = prisma
 ) => {
-  return tx.flightSeat.update({
-    where: {
-      id: seatId
-    },
-    data: {
-      bookingId,
-      status: "LOCKED"
-    }
+  // Atomic claim: only succeeds if the seat is still AVAILABLE at the moment of
+  // the write, so two simultaneous bookings cannot both win.
+  const result = await tx.flightSeat.updateMany({
+    where: { id: seatId, status: "AVAILABLE" },
+    data: { bookingId, status: "LOCKED" }
   });
+
+  if (result.count === 0) {
+    throw new ApiError(409, "Seat is already booked");
+  }
+
+  return result;
 };
 export const cancelBookingTransaction = async (bookingId) => {
   return prisma.$transaction(async (tx) => {
