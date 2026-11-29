@@ -83,7 +83,7 @@ jobs:
         run: |
           if [ -f coverage/coverage-summary.json ]; then
             echo "### Backend test coverage" >> "$GITHUB_STEP_SUMMARY"
-            jq -r '.total | to_entries[] | "- \(.key): \(.value.pct)%"' coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.total | to_entries[] | select(.key | IN("lines","statements","functions","branches")) | "- \(.key): \(.value.pct)%"' coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload coverage report
