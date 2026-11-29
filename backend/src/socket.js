@@ -2,6 +2,8 @@ import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 
 import config from "./config/index.js";
+import logger from "./config/logger.js";
+import { releaseLocksForSocket } from "./utils/redisLock.js";
 
 let io;
 
@@ -37,14 +39,24 @@ export const initSocket = (server) => {
   });
 
   io.on("connection", (socket) => {
-    console.log(
-      `✅ User Connected: ${socket.userId}`
-    );
+    logger.info(`Socket connected: user ${socket.userId}`);
 
-    socket.on("disconnect", () => {
-      console.log(
-        `❌ User Disconnected: ${socket.userId}`
-      );
+    socket.on("disconnect", async () => {
+      logger.info(`Socket disconnected: user ${socket.userId}`);
+
+      // Release every seat lock this connection was holding, then tell
+      // the other connected clients so their seat maps update live.
+      try {
+        const seatIds = await releaseLocksForSocket(socket.id);
+
+        if (seatIds.length > 0) {
+          io.emit("seat:released", { seatIds });
+        }
+      } catch (error) {
+        logger.error(
+          `Failed to release seat locks for socket ${socket.id}: ${error.message}`
+        );
+      }
     });
   });
 
