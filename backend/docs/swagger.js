@@ -12,7 +12,12 @@ const options = {
 
     servers: [
       {
-        url: "http://localhost:5000"
+        url: "https://skyreserve-backend.onrender.com",
+        description: "Live (Render)"
+      },
+      {
+        url: "http://localhost:5000",
+        description: "Local development"
       }
     ],
 
