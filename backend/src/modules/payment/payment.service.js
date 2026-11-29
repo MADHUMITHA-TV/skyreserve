@@ -96,6 +96,11 @@ if(existingIdempotentPayment){
     );
 
   if (existingPayment) {
+    // Same Idempotency-Key: this is a retry or a concurrent duplicate of the
+    // request that created the payment, so return it instead of failing.
+    if (existingPayment.idempotencyKey === idempotencyKey) {
+      return existingPayment;
+    }
     throw new ApiError(
       409,
       "Payment already exists for this booking"
