@@ -12,17 +12,23 @@ const seed = async () => {
   });
 
   if (!adminExists) {
-    const hashedPassword = await bcrypt.hash("Admin@123", 10);
-    await prisma.user.create({
-      data: {
-        firstName: "Admin",
-        lastName: "User",
-        email: "admin@skyreserve.com",
-        password: hashedPassword,
-        role: "ADMIN",
-        emailVerified: true
-      }
-    });
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+    if (!adminPassword || adminPassword.length < 10) {
+      console.warn("Skipping admin user: set SEED_ADMIN_PASSWORD (10+ characters) to create one");
+    } else {
+      const hashedPassword = await bcrypt.hash(adminPassword, 10);
+      await prisma.user.create({
+        data: {
+          firstName: "Admin",
+          lastName: "User",
+          email: "admin@skyreserve.com",
+          password: hashedPassword,
+          role: "ADMIN",
+          emailVerified: true
+        }
+      });
+      console.log("Admin user created");
+    }
   }
 
   const airportData = [
@@ -63,27 +69,36 @@ const seed = async () => {
   });
   console.log("Aircraft seeded");
 
+  // Flight dates are relative to the day the seed runs, so the demo
+  // always has upcoming flights instead of dates that slip into the past.
+  const at = (daysAhead, hour, minute = 0) => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() + daysAhead);
+    d.setUTCHours(hour, minute, 0, 0);
+    return d;
+  };
+
   const flightRoutes = [
     {
       flightNumber: "SR101",
       departureAirport: airports["MAA"],
       arrivalAirport: airports["DEL"],
-      departureTime: new Date("2026-08-14T06:00:00Z"),
-      arrivalTime: new Date("2026-08-14T08:45:00Z")
+      departureTime: at(14, 6),
+      arrivalTime: at(14, 8, 45)
     },
     {
       flightNumber: "SR102",
       departureAirport: airports["DEL"],
       arrivalAirport: airports["MAA"],
-      departureTime: new Date("2026-08-14T18:00:00Z"),
-      arrivalTime: new Date("2026-08-14T20:45:00Z")
+      departureTime: at(14, 18),
+      arrivalTime: at(14, 20, 45)
     },
     {
       flightNumber: "SR201",
       departureAirport: airports["MAA"],
       arrivalAirport: airports["BLR"],
-      departureTime: new Date("2026-08-15T09:00:00Z"),
-      arrivalTime: new Date("2026-08-15T10:00:00Z")
+      departureTime: at(15, 9),
+      arrivalTime: at(15, 10)
     }
   ];
 
