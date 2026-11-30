@@ -105,29 +105,29 @@ Screenshots from real runs (the numbers above come from these):
 
 **Continuous integration**
 
-| Green CI run (duration, artifact) | CI coverage summary |
+| Green CI run (status, duration, coverage artifact) | CI goes red on a deliberately failing test |
 |---|---|
-| ![Green CI run](docs/screenshots/ci-green-run.png) | ![CI coverage summary](docs/screenshots/ci-coverage-summary.png) |
-
-| CI goes red on a deliberately failing test |
-|---|
-| ![Red CI proof](docs/screenshots/ci-red-proof.png) |
+| ![Green CI run](docs/screenshots/ci-green-run.png) | ![Red CI proof](docs/screenshots/ci-red-run.png) |
 
 **MongoDB Atlas audit logging**
 
-| Atlas cluster (MongoDB 8.0.39, free tier) | Audit documents written by the live agent |
+| Atlas cluster (MongoDB 8.0.39, free tier) | Passenger fields stored as `[REDACTED]` |
 |---|---|
-| ![Atlas cluster overview](docs/screenshots/atlas-cluster-overview.png) | ![Atlas audit documents](docs/screenshots/atlas-audit-docs.png) |
+| ![Atlas cluster overview](docs/screenshots/atlas-cluster-overview.png) | ![Atlas redaction](docs/screenshots/atlas-redaction.png) |
 
-| Passenger fields stored as `[REDACTED]` | TTL index on `createdAt` |
+| Audit documents in Atlas (1) | Audit documents in Atlas (2) |
 |---|---|
-| ![Atlas redaction](docs/screenshots/atlas-redaction.png) | ![Atlas TTL index](docs/screenshots/atlas-ttl-index.png) |
+| ![Atlas audit documents 1](docs/screenshots/atlas-audit-doc1.png) | ![Atlas audit documents 2](docs/screenshots/atlas-audit-doc2.png) |
+
+| TTL index on `createdAt` |
+|---|
+| ![Atlas TTL index](docs/screenshots/atlas-ttl-index.png) |
 
 **Tool statistics endpoint** (run locally against Atlas, 9 recorded tool calls)
 
 | Part 1 | Part 2 |
 |---|---|
-| ![Stats endpoint, part 1](docs/screenshots/stats-endpoint-local-1.png) | ![Stats endpoint, part 2](docs/screenshots/stats-endpoint-local-2.png) |
+| ![Stats endpoint, part 1](docs/screenshots/stats-endpoint-local1.png) | ![Stats endpoint, part 2](docs/screenshots/stats-endpoint-local2.png) |
 
 ## AWS Deployment & Load Testing (earlier experiment)
 
