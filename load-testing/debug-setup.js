@@ -1,10 +1,12 @@
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, fail } from 'k6';
 
-const BASE_URL = 'http://16.192.93.166:5000';
-const FLIGHT_ID = 'cmugtor5b0001phg9yy2wo32g';
-const ADMIN_EMAIL = 'admin@skyreserve.com';
-const ADMIN_PASSWORD = 'Admin@123';
+// Connectivity check: can we log in and read the seat list?
+// Settings come from the environment: BASE_URL, FLIGHT_ID, LOGIN_EMAIL, LOGIN_PASSWORD.
+const BASE_URL = __ENV.BASE_URL;
+const FLIGHT_ID = __ENV.FLIGHT_ID;
+const LOGIN_EMAIL = __ENV.LOGIN_EMAIL;
+const LOGIN_PASSWORD = __ENV.LOGIN_PASSWORD;
 
 export const options = {
   vus: 1,
@@ -12,9 +14,13 @@ export const options = {
 };
 
 export default function () {
+  if (!BASE_URL || !FLIGHT_ID || !LOGIN_EMAIL || !LOGIN_PASSWORD) {
+    fail('Set BASE_URL, FLIGHT_ID, LOGIN_EMAIL and LOGIN_PASSWORD first.');
+  }
+
   const loginRes = http.post(
     `${BASE_URL}/api/v1/auth/login`,
-    JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    JSON.stringify({ email: LOGIN_EMAIL, password: LOGIN_PASSWORD }),
     { headers: { 'Content-Type': 'application/json' } }
   );
   check(loginRes, { 'login succeeded': (r) => r.status === 200 });
@@ -26,14 +32,7 @@ export default function () {
     { headers: { Authorization: `Bearer ${token}` } }
   );
   console.log(`Seats response status: ${seatsRes.status}`);
-  console.log(`Seats response body length (chars): ${seatsRes.body.length}`);
 
   const seats = seatsRes.json('data');
-  console.log(`typeof seats: ${typeof seats}`);
-  console.log(`Array.isArray(seats): ${Array.isArray(seats)}`);
-  console.log(`seats.length: ${seats ? seats.length : 'null/undefined'}`);
-
-  if (Array.isArray(seats) && seats.length > 0) {
-    console.log(`First seat sample: ${JSON.stringify(seats[0])}`);
-  }
+  console.log(`Seats returned: ${Array.isArray(seats) ? seats.length : 'not an array'}`);
 }
