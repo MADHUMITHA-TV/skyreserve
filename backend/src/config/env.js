@@ -28,6 +28,14 @@ const env = {
   redisUrl: process.env.REDIS_URL || "redis://127.0.0.1:6379",
 
   seatLockTtl: Number(process.env.SEAT_LOCK_TTL) || 300,
+
+  // Rate limiting. Defaults match the original behaviour (100 requests per
+  // 15 minutes per IP). Raise through the environment for load testing only.
+  rateLimit: {
+    windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+    max: Number(process.env.RATE_LIMIT_MAX) || 100
+  },
+
     mongo: {
     uri: process.env.MONGODB_URI,
     auditTtlDays: Number(process.env.AUDIT_TTL_DAYS) || 30
