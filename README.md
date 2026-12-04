@@ -129,25 +129,56 @@ Screenshots from real runs (the numbers above come from these):
 |---|---|
 | ![Stats endpoint, part 1](docs/screenshots/stats-endpoint-local1.png) | ![Stats endpoint, part 2](docs/screenshots/stats-endpoint-local2.png) |
 
-## AWS Deployment & Load Testing (earlier experiment)
+## AWS Deployment & Load Testing
 
-To check the seat-locking and payment logic under concurrent load, not just in unit tests, the backend was also deployed to AWS and load tested separately from the Render/Vercel production stack. That AWS environment has since been torn down to stay within free tiers.
+To test the seat-locking and booking logic under concurrent load, not only in unit tests, the backend was deployed to AWS as a temporary second environment, load tested with **saved k6 output**, and then torn down. The Render/Vercel production stack was not changed. The raw results are in [`load-testing/results/`](./load-testing/results).
 
-**Infrastructure:** EC2 (t3.micro) for the application server and RDS MySQL (db.t4g.micro) for the database, with IAM and security groups configured so RDS only accepted inbound traffic from the EC2 instance's own security group, not the public internet.
+**Setup (us-east-1, 4 December 2026)**
+- **App server:** one EC2 `t3.micro` (Amazon Linux 2023) running the backend image in Docker, with Redis 7 in a second container on a private Docker network (no published port).
+- **Load generator:** a separate EC2 `t3.small` in the same Availability Zone running k6 v2.4.0, reaching the app over the private network.
+- **Data:** the existing managed TiDB Cloud Starter cluster, using a separate `skyreserve_loadtest` database over TLS (dropped afterwards). No RDS was used. The Gemini agent was not called during the tests.
+- **Secrets:** AWS Systems Manager Parameter Store (SecureString for the database URL and JWT secrets), read when the container starts by an IAM instance role limited to that parameter path. Nothing secret is in the repo or the image.
+- **Access:** no SSH key and no open port 22 (Session Manager only). Port 5000 accepted traffic only from the load generator's security group plus one personal /32 for my own checks.
+- **Image:** multi-stage Dockerfile, non-root user, health check on `/api/health`. It was built inside AWS on a temporary instance and pulled from a private ECR repository.
 
-**Load testing:** The full booking flow (seat lock → create booking → create payment → complete payment) was tested with [k6](https://k6.io/), ramping from 50 to 500 concurrent virtual users against the live endpoints.
+**Single-seat contention test (50 users, one seat)**
 
-> **Note on the figures below:** these are what I observed during manual runs. The raw k6 output was printed to the terminal and not saved, so I treat them as observations, not reproducible benchmarks. The automated tests in [Testing and CI](#testing-and-ci) are the verifiable evidence for concurrency safety.
+50 virtual users tried to lock the same seat at once: **1 winner, 49 clean rejections (HTTP 409), 0 unexpected responses.** One run. Files: [`2026-12-04-double-booking.json`](./load-testing/results/2026-12-04-double-booking.json), [`.txt`](./load-testing/results/2026-12-04-double-booking.txt).
 
-- **Bottleneck found:** Prisma's default connection pool (3 connections) caused cascading timeouts under load, with p95 latency around 2.3 s.
-- **Fix:** Raising `connection_limit` to 20 on the database connection string brought p95 down to roughly 300–700 ms under the same load.
-- **Concurrency safety:** A dedicated contention test (50 concurrent requests racing to lock the same seat) showed the Redis-based lock allowing exactly one winner, with no double-bookings.
+**Booking-flow ramp (50 → 200 → 500 virtual users, about 5 minutes)**
 
-Scripts used for this are in [`load-testing/`](./load-testing):
-- `booking-load-test.js`: staged 50→200→500 VU load test of the full booking flow
+Each user ran the full flow (lock → create booking → create payment → pay → cancel/unlock) on its own seat of a 600-seat test flight. The only change between the two runs was the Prisma connection pool size, set through `connection_limit` in `DATABASE_URL`. One run each. Results: [pool 3](./load-testing/results/2026-12-04-ramp-pool3.json), [pool 10](./load-testing/results/2026-12-04-ramp-pool10.json) (the matching `.txt` files hold the full terminal output).
+
+| | Pool 3 (default on this instance) | Pool 10 |
+|---|---|---|
+| Peak virtual users | 500 | 500 |
+| Bookings created | 12% (1,177 ok, 8,100 failed) | 75% (4,334 ok, 1,415 failed) |
+| Completed full flows | 988 | 4,237 |
+| Requests per second | about 103 | about 99 |
+| p95 request time, all requests | 7.56 s | 9.74 s |
+| p95, booking step | 7.57 s | 7.91 s |
+| p95, payment create / pay | 10.24 s / 11.31 s | 9.90 s / 10.02 s |
+| p95, seat lock (Redis) | 11.7 ms | 14.2 ms |
+
+**What this shows**
+- With Prisma's default pool of 3 connections on this instance, most bookings failed under 500 users. The app logged `Unable to start a transaction in the given time` in 4,478 log lines during that run, which matches requests queueing for a database connection.
+- Raising the pool to 10 raised booking success from 12% to 75% and completed flows from 988 to 4,237.
+- Seat locking in Redis stayed fast (p95 about 12 to 14 ms) at 500 users.
+
+**What it does not show**
+- Latency did not meet the 2 s p95 threshold at either pool size, and both runs also crossed the 5% failed-request threshold (k6 counts every non-2xx response as failed). The pool size explains the failures but not the remaining 8 to 10 second p95.
+- CPU was not the limit. The app instance peaked at about 22% and 40% CPU (5-minute averages) with its CPU credit balance steady around 144, and the load generator stayed under about 5%. TiDB's metrics showed roughly 500 and then 1,200 queries per second with query durations in the low milliseconds. I did not identify what the remaining wait is, and I did not test a pool larger than 10.
+- One run per setting, one small instance size, Prisma query logging enabled in both runs, and the global rate limiter raised through `RATE_LIMIT_MAX` for the test. Treat the numbers as measurements from these runs, not as a benchmark.
+
+Evidence screenshots are in [`docs/screenshots/aws/`](./docs/screenshots/aws): [CPU](./docs/screenshots/aws/06-cloudwatch-cpu.png), [CPU credits](./docs/screenshots/aws/07-cloudwatch-credits.png), [TiDB metrics](./docs/screenshots/aws/08-tidb-metrics.png), [running containers](./docs/screenshots/aws/05-containers-health.png), [Parameter Store](./docs/screenshots/aws/03-parameter-store-1.png) and [IAM role](./docs/screenshots/aws/04-iam-role.png).
+
+**Teardown:** after the tests, both instances, the ECR repository, the parameters, the security groups, the IAM roles and policy, the access key and the `skyreserve_loadtest` database were deleted, so nothing from this environment is still running.
+
+Scripts are in [`load-testing/`](./load-testing) and [`backend/prisma/`](./backend/prisma):
+- `booking-load-test.js`: staged 50 → 200 → 500 virtual user run of the full booking flow, one seat per user, per-step timings
 - `double-booking-test.js`: concurrent single-seat contention test
-- `backend/prisma/load-test-seed.js`: seeds a large seat inventory for load testing
-- `backend/prisma/reset-load-test-seats.js`: resets seat inventory between test runs
+- `backend/prisma/load-test-seed.js`: seeds a 600-seat test flight (refuses to run unless the database name ends in `_loadtest`)
+- `backend/prisma/reset-load-test-seats.js`: resets that flight between runs (same guard)
 
 ## Tech Stack
 
@@ -195,7 +226,7 @@ Scripts used for this are in [`load-testing/`](./load-testing):
 - Admin agent statistics endpoint (per-tool calls, failures, average and p95 latency)
 - Rate limiting, Helmet security headers, centralized error handling
 - CI pipeline (GitHub Actions) running the full test suite against real MySQL + Redis services on every push, with enforced coverage thresholds
-- Load tested on AWS with k6 (50–500 concurrent users); connection-pool bottleneck identified and fixed (figures from manual runs, raw output not retained)
+- Load tested on AWS with k6 (up to 500 concurrent users) with saved results: a single-seat contention test (1 winner of 50) and a connection-pool comparison (pool 3 vs 10: bookings created 12% vs 75%); the environment was torn down afterwards
 
 ## Project Structure
 
@@ -290,17 +321,29 @@ Requires a running MySQL and Redis instance (see `.env.test` for test DB config;
 
 ### 5. Load testing (optional)
 
-Requires [k6](https://k6.io/docs/get-started/installation/) installed locally and the backend deployed somewhere reachable (e.g. AWS EC2).
+Requires [k6](https://k6.io/docs/get-started/installation/) and a backend reachable from where k6 runs. Use a **dedicated database whose name ends in `_loadtest`**: the seed and reset scripts refuse to run against any other database. The global rate limiter (100 requests per 15 minutes per IP by default) must be raised for the backend under test, or the load test will mostly receive HTTP 429.
 
 ```bash
+# 1. Seed a 600-seat test flight (DATABASE_URL must point at the *_loadtest database)
 cd backend
-node prisma/load-test-seed.js   # seeds a large seat inventory on a dedicated test flight
-cd ../load-testing
-k6 run booking-load-test.js     # full booking-flow load test (50→200→500 VUs)
-k6 run double-booking-test.js   # concurrent single-seat contention test
+npx prisma migrate deploy
+LOADTEST_USER_PASSWORD="choose-a-strong-password" node prisma/load-test-seed.js   # prints the flight id
+
+# 2. Run the backend with the rate limit raised
+RATE_LIMIT_MAX=1000000 node src/server.js
+
+# 3. Run k6 from another machine (settings come from the environment)
+cd load-testing
+export BASE_URL=http://<backend-host>:5000
+export FLIGHT_ID=<flight id printed by the seed script>
+export LOGIN_EMAIL=loadtest.user@skyreserve.test
+export LOGIN_PASSWORD="<the password used for the seed>"
+mkdir -p results
+k6 run --summary-export=results/<date>-ramp.json booking-load-test.js
+k6 run --summary-export=results/<date>-double-booking.json double-booking-test.js
 ```
 
-Run `node prisma/reset-load-test-seats.js` between runs to reset seat inventory back to available.
+Run `node prisma/reset-load-test-seats.js` (against the same `*_loadtest` database) between runs to reset the flight. The booking test needs at least 500 available seats.
 
 ## Deployment Notes
 
